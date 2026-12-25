@@ -1,0 +1,36 @@
+name: Publicar
+on:
+  pull_request: { branches: [main] } # cada pull request sale en /beta/
+  push: { branches: [main] }         # lo que se une a main sale en la versión estable
+permissions: { contents: write }
+concurrency: { group: publicar, cancel-in-progress: false }
+jobs:
+  publicar:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      CARPETA: ${{ github.event_name == 'pull_request' && 'beta' || '.' }}
+      BASE_PATH: /${{ github.event.repository.name }}/${{ github.event_name == 'pull_request' && 'beta/' || '' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run verificar # incluye el build con BASE_PATH
+      - name: Subir a gh-pages
+        run: |
+          set -e
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth 1 --branch gh-pages "$url" sitio || { git init --quiet -b gh-pages sitio; git -C sitio remote add origin "$url"; }
+          cd sitio
+          if [ "$CARPETA" = beta ]; then rm -rf beta; else find . -mindepth 1 -maxdepth 1 ! -name .git ! -name beta -exec rm -rf {} +; fi
+          mkdir -p "$CARPETA"; cp -R ../dist/. "$CARPETA/"; touch .nojekyll
+          git add -A
+          git -c user.name=publicador -c user.email=publicador@users.noreply.github.com commit --quiet -m "$CARPETA ${GITHUB_SHA::7}" || { echo "Sin cambios"; exit 0; }
+          git push --quiet origin gh-pages
+      - name: Crear la versión
+        if: github.event_name == 'push'
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "$v" --generate-notes
