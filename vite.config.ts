@@ -23,7 +23,7 @@ export default defineConfig({
       workbox: {
         navigateFallback: `${base}index.html`,
         navigateFallbackDenylist: beta ? [] : [/\/beta\//], // la estable no se mete con la beta
-        globPatterns: ['**/*.{js,css,html,png,json,woff2,ogg,wav}'],
+        globPatterns: ['**/*.{js,css,html,png,json,woff2,ogg,wav,mp3}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
